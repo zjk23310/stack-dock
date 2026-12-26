@@ -17,6 +17,22 @@ unsafe extern "system" {
 }
 
 #[tauri::command]
+pub fn set_dock_always_on_top(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    };
+
+    // Only change the z-order of the clipped host. Keep its focus and bounds intact.
+    let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+    let layer = if enabled { HWND_TOPMOST } else { HWND_NOTOPMOST };
+    let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+    if unsafe { SetWindowPos(hwnd.0 as Hwnd, layer.0, 0, 0, 0, 0, flags.0) } == 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn dock_drag_button_held(window: tauri::WebviewWindow, raise: bool) -> bool {
     // Explorer can take focus before the pointer reaches the drop target.
     // Only query the physical mouse buttons, and only while the grid loses focus.

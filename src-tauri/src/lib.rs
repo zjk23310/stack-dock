@@ -2,6 +2,7 @@
 mod native_shortcuts;
 mod desktop_widget;
 mod file_drop;
+mod tray;
 
 #[tauri::command]
 fn set_dock_bounds(
@@ -298,6 +299,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_dock_bounds,
             set_dock_region,
+            tray::sync_tray_menu,
+            desktop_widget::set_dock_always_on_top,
             stack_dock_startup,
             launch_program,
             open_shortcut_path,
