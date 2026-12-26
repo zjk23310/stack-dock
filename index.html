@@ -698,10 +698,18 @@ function nativeCover(...boxes){
  const y=Math.max(nativeArea.gutter||0,Math.floor(Math.min(...boxes.map(b=>b.y))-nativeMargin));
  const right=Math.min(nativeArea.w,Math.ceil(Math.max(...boxes.map(b=>b.x+b.w))+nativeMargin));
  const bottom=Math.min(nativeArea.h,Math.ceil(Math.max(...boxes.map(b=>b.y+b.h))+nativeMargin));
- return {x,y,w:right-x,h:bottom-y};
+ // Chromium uses the entire HWND bounds for a simple rectangular clip.
+ // Round only the transparent margin so the work-area-sized host is
+ // recognized as non-opaque, even when the dock itself has square corners.
+ const radius=state.general?.alwaysOnTop===true?nativeMargin:0;
+ return {x,y,w:right-x,h:bottom-y,radius};
 }
 const sameNativeBox=(a,b)=>a&&['x','y','w','h','radius','clipTop'].every(k=>a[k]===b[k])&&
  ['companion','popup'].every(slot=>{const p=a[slot],q=b[slot];return (!p&&!q)||(p&&q&&['x','y','w','h'].every(k=>p[k]===q[k]));});
+function menuRegion(){
+ const r=menu.getBoundingClientRect();
+ return nativeCover({x:r.left+nativeHost.x,y:r.top+nativeHost.y,w:r.width,h:r.height});
+}
 function liveSettingsRegion(dock){
  // Keep the reserved motion bounds until the animation settles. Moving or
  // resizing Settings must never replace them with an in-flight DOM rectangle.
@@ -712,10 +720,7 @@ function liveSettingsRegion(dock){
   ...(y<clipTop||x<0?{clipTop}:{}),
   radius:parseFloat(getComputedStyle(dialog).borderTopLeftRadius)||0,
   companion:liveDockRegion||nativeCover(readBox())};
- if(!menu.hidden){
-  const r=menu.getBoundingClientRect();
-  region.popup=nativeCover({x:r.left+nativeHost.x,y:r.top+nativeHost.y,w:r.width,h:r.height});
- }
+ if(!menu.hidden)region.popup=menuRegion();
  return region;
 }
 async function setNativeRegion(target){
@@ -1562,7 +1567,13 @@ function closeMenu(restore=false){
 }
 function showMenu(x,y,build,position=false){
  clearHover(false);
- if(liveSettingsOpen()&&fixedHost){showMenuHere(x,y,build,position);dialogMoved();return}
+ if(fixedHost&&(liveSettingsOpen()||state.general?.alwaysOnTop===true)){
+  showMenuHere(x,y,build,position);
+  if(liveSettingsOpen())dialogMoved();
+  // Keep the desktop outside the menu and dock available to other apps.
+  else void moveHost({...nativeCover(readBox()),popup:menuRegion()});
+  return;
+ }
  expandForControls((dx,dy)=>showMenuHere(x+dx,y+dy,build,position));
 }
 function showMenuHere(x,y,build,position=false){
