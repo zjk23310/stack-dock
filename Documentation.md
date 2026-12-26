@@ -116,6 +116,12 @@ Right-click the collapsed dock and select **Settings…**, or open **Folder sett
 
 Drag the title bar to move **Settings** or **Shortcut Properties**, or use the resize grip. While Settings is open, the exposed part of the dock and grid remains usable. Move Settings if it covers the grid. Close Settings before opening another editor, such as **Shortcut properties…**.
 
+### System tray and window position
+
+Click the StackDock icon in the Windows notification area to open **Settings → General → Behavior**. If the icon is hidden, expand the tray next to the clock. Right-click the icon for **Settings** or **Exit**.
+
+Under **Interaction**, enable **Keep StackDock always on top** and choose **Apply** or **Done** to keep the dock above ordinary app windows. This option is off by default. StackDock remembers your choice across restarts and includes it in layout backups.
+
 ### Panel and icon effects
 
 - **Panel appearance:** Set a background color and opacity for the dock or individual grid. Customize its corner radius, border color, thickness, and opacity. Panel transparency is controlled by opacity, not backdrop blur.

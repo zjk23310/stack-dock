@@ -756,6 +756,7 @@ dialog.sd-panel-region{box-shadow:none}
     catch { throw Error('This layout does not fit in local storage. Your current layout was not changed.'); }
     state = next;
     applyUiTheme(next.uiTheme);
+    void restoreDockLayer();
     void fillExistingIconSources(next);
   }
 

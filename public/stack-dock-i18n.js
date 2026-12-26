@@ -154,6 +154,8 @@ const ui = (() => {
     "Windows startup settings could not be read.": "无法读取开机启动设置。",
     "Available in the Windows desktop app.": "可在 Windows 桌面版中使用。",
     "Interaction": "交互",
+    "Keep StackDock always on top": "始终置顶 StackDock",
+    "Could not change the always-on-top setting.": "无法更改窗口置顶设置。",
     "Close the grid when I switch apps": "切换应用时关闭网格",
     "Animate opening and closing": "启用打开和关闭动画",
     "Window animation speed": "窗口动画速度",

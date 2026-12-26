@@ -765,14 +765,41 @@
       } finally {nativeBusy=false;}
     } finally {updating=false;}
   }
+  let trayRetry;
+  function openTraySettings() {
+    clearTimeout(trayRetry);
+    if (nativeBusy || settingsCommitPending || launch.pending || !['closed','open'].includes(phase)) {
+      trayRetry=setTimeout(openTraySettings,80);
+      return;
+    }
+    closeMenu();
+    if (!dialog.open) {
+      editSettings(null,'general');
+      return;
+    }
+    const general=dialog.querySelector('#settings-tab-general');
+    if (!general) {
+      // Let the user finish editing a shortcut or creating a folder first.
+      dialog.addEventListener('close',openTraySettings,{once:true});
+      return;
+    }
+    // Reuse the open form so unapplied edits survive a tray click.
+    dialog.querySelector('input[type=search]').value='';
+    general.click();
+    dialog.querySelector('.settings-groups [data-group="behavior"]').click();
+    general.focus({preventScroll:true});
+  }
   // Fit the first region and reserve real taskbar space before revealing the window.
   async function bootWidget() {
     await nativeReady;
     if(!fixedHost) console.warn('StackDock: using the existing non-fixed window fallback.');
     try {await updateArea(true);} catch(error) {console.warn('Could not adjust for the taskbar:',error);}
     await invoke('start_desktop_widget',{});
+    await restoreDockLayer();
     scheduleDropZone();
     setInterval(()=>void updateArea().catch(error=>console.warn('Dock work area:',error)),1000);
+    await window.__TAURI__.event.listen('stack-dock-settings',openTraySettings);
+    syncTrayMenu();
   }
   void bootWidget().catch(error=>console.error('StackDock desktop widget:',error));
 })();

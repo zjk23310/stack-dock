@@ -591,7 +591,7 @@ const U=(tag,cls,key,...values)=>ui.set(E(tag,cls),key,...values);
 const B=(label,cls='',fn)=>{const b=U('button',cls,label);b.type='button';if(fn)b.onclick=fn;return b};
 const cap=s=>s[0].toUpperCase()+s.slice(1), clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
-const generalDefaults={hoverNames:true,hoverTargets:true,hoverDelay:1500,collapseOnFocusLoss:true,imageThumbnails:true,sliderDefaults:true};
+const generalDefaults={hoverNames:true,hoverTargets:true,hoverDelay:1500,collapseOnFocusLoss:true,imageThumbnails:true,sliderDefaults:true,alwaysOnTop:false};
 const showHoverName=(style,prefs,enabled)=>enabled&&!style.labels&&prefs?.hoverNames!==false;
 const iconEffectDefaults={highlightEnabled:true,iconRotation:0,hoverOpacity:40,highlightFill:30,highlightSoft:true,hitExpand:false,hitPadding:8,hoverLabels:true,hoverLabelBackground:true,hoverLabelSize:12,customHoverDelay:false,hoverDetailsDelay:1500,hoverMode:0,hoverScale:125,hoverLift:10,hoverAngle:10,hoverDuration:160,hoverCurve:1,groundShadowOffset:0,gapSplit:false,padSplit:false,highlightArea:0,reflectionIntensity:55,reflectionArea:10,groundShadow:false,groundShadowIntensity:65};
 const dockDefaults={...iconEffectDefaults,folderArrow:false,folderArrowX:84,folderArrowY:16,folderArrowRotation:0,gapX:6,gapY:6,padX:8,padY:8,reflections:false,opacity:76,border:true,shadow:true,radius:26,icon:40,gap:6,pad:8,labels:false,color:'#101019',motion:true,borderColor:'#ffffff',borderOpacity:23,borderWidth:1,roundIcons:true};
@@ -657,6 +657,22 @@ const settingsCoversPoint=(x,y)=>liveSettingsOpen()&&dialog.contains(document.el
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const nativeAPI=window.__TAURI__?.window;
 const nativeCore=window.__TAURI__?.core;
+function syncTrayMenu(){
+ if(!nativeCore?.invoke)return;
+ nativeCore.invoke('sync_tray_menu',{settings:ui.t('Settings'),exit:ui.t('Exit')})
+  .catch(error=>console.warn('StackDock tray menu:',error));
+}
+async function setDockAlwaysOnTop(enabled){
+ if(!nativeCore?.invoke)return;
+ try{await nativeCore.invoke('set_dock_always_on_top',{enabled})}
+ catch(error){
+  console.warn('StackDock window layer:',error);
+  throw Error('Could not change the always-on-top setting.');
+ }
+}
+function restoreDockLayer(){
+ return setDockAlwaysOnTop(state.general?.alwaysOnTop===true).catch(error=>notify(error.message));
+}
 let nativeWindow=null,nativeArea=null,nativeHost={x:0,y:0},nativeQueue=Promise.resolve(),nativeBusy=false;
 let fixedHost=false,nativeRegion=null,liveDockRegion=null;
 let surfaceWanted=false,surfaceRequest=0;
@@ -2092,7 +2108,7 @@ function addResetSection(general){
    }
    }
    localStorage.setItem(storageKey,JSON.stringify(next));
-   state=next;lastId=null;applyUiTheme(next.uiTheme);
+   state=next;lastId=null;applyUiTheme(next.uiTheme);void restoreDockLayer();
    dialog.close();
    if(phase==='open')finishClose(false);else refresh();
   }catch(error){
@@ -2509,6 +2525,7 @@ function editSettings(selected=null,initial='dock',creating=false){
   applyLanguage=()=>{
    if(creating||language.value===ui.language)return;
    ui.apply(language.value);
+   syncTrayMenu();
    // Cached pages can be detached. Update their labels without rebuilding controls.
    desktop.setAttribute('aria-label',ui.t('StackDock desktop'));
    ui.refresh(form);
@@ -2541,6 +2558,8 @@ function editSettings(selected=null,initial='dock',creating=false){
    });
   };
   const behavior=settingsCard(general,'Interaction','behavior');
+  const onTop=check(behavior,'Keep StackDock always on top',prefs.alwaysOnTop===true);
+  onTop.disabled=!nativeCore?.invoke;
   const collapse=check(behavior,'Close the grid when I switch apps',prefs.collapseOnFocusLoss);
   const anim=check(behavior,'Animate opening and closing',state.dock.motion);
   const speed=field(behavior,'Window animation speed','range',state.dock.motionSpeed??100,{min:25,max:250,datasetUnit:'%',defaultValue:dockDefaults.motionSpeed??100});
@@ -2571,7 +2590,7 @@ function editSettings(selected=null,initial='dock',creating=false){
     else backup.append(U('p','note','Layout backups are available in the Windows desktop app.'));
     addResetSection(general);
    }
-  collectGeneral=()=>({general:{hoverNames:names.checked,hoverTargets:targets.checked,hoverDelay:+delay.value,collapseOnFocusLoss:collapse.checked,imageThumbnails:thumbs.checked,sliderDefaults:sliderLabels.checked},
+  collectGeneral=()=>({general:{hoverNames:names.checked,hoverTargets:targets.checked,hoverDelay:+delay.value,collapseOnFocusLoss:collapse.checked,imageThumbnails:thumbs.checked,sliderDefaults:sliderLabels.checked,alwaysOnTop:onTop.checked},
    dock:{motion:anim.checked,motionSpeed:+speed.value,...configureLaunch()}});
   previews.set('general',previewBox());previews.set('dock',previewBox());
   const position=settingsCard(dock,'Screen position','layout');
@@ -2767,8 +2786,10 @@ function editSettings(selected=null,initial='dock',creating=false){
    if(creating){saveDockOrder([...dockEntries(),newFolder]);advanceFolderColor();}
    persist();applyLanguage();return ()=>{if(phase==='open')renderDock();refresh();syncSelectors();};
   };
+  const applyLayer=()=>personal.general.alwaysOnTop===(state.general?.alwaysOnTop===true)
+   ?commit():setDockAlwaysOnTop(personal.general.alwaysOnTop).then(commit);
   const startup=applyStartup();
-  return startup?startup.then(commit):commit();
+  return startup?startup.then(applyLayer):applyLayer();
  },true)
 }
 function guess(target){
