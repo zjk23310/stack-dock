@@ -301,6 +301,7 @@ pub fn run() {
             set_dock_region,
             tray::sync_tray_menu,
             desktop_widget::set_dock_always_on_top,
+            desktop_widget::set_webview_memory_target,
             stack_dock_startup,
             launch_program,
             open_shortcut_path,

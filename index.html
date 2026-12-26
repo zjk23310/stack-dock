@@ -1995,7 +1995,17 @@ function dialogBuildHere(title,desc,submit,build,save,settings=false){
  if(liveSettings){dialog.show();placeLiveSettings();}else dialog.showModal();
  (body.querySelector(settings?'[role=tab][aria-selected=true]':'input:not([type=file]), select, button')||cancel).focus({preventScroll:true});
 }
-dialog.addEventListener('close',()=>{if(dialog.open)return;closeMenu();if(savedFocus?.isConnected)savedFocus.focus({preventScroll:true});else if(phase==='open')gsView.focus({preventScroll:true});savedFocus=null;fitNative()});
+dialog.addEventListener('close',()=>{
+ if(dialog.open)return; // A queued close event can arrive after the next dialog opens.
+ if(dialog.classList.contains('settings-dialog')){
+  form.onsubmit=null;
+  form.replaceChildren();
+ }
+ closeMenu();
+ if(savedFocus?.isConnected)savedFocus.focus({preventScroll:true});
+ else if(phase==='open')gsView.focus({preventScroll:true});
+ savedFocus=null;fitNative();
+});
 function confirm(title,description,fn){dialogBuild(title,description,'Confirm',()=>{},()=>fn)}
 function section(body,title){
  const card=body.matches('.settings-pane,.sd-property-editor'),grid=E('div','fields');

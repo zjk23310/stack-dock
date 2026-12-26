@@ -10,17 +10,38 @@
   // repeatedly asking Windows to classify the same path or decode the same image.
   const imagePath = path => /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(path);
   const thumbnailEnabled = item => item.imageThumbnail ?? state.general?.imageThumbnails ?? generalDefaults.imageThumbnails;
-  const metadata = new Map(), thumbnails = new Map(), sourceIcons = new Map(), discoveredIcons = new Map();
+  const metadata = sessionCache(128), discoveredIcons = sessionCache(64);
+  const thumbnails = sessionCache(32), sourceIcons = sessionCache(48);
   let activeThumbnails = 0;
   const thumbnailQueue = [];
-  function cached(cache, path, limit, get) {
-    if (cache.has(path)) return cache.get(path);
-    if (cache.size >= limit) cache.delete(cache.keys().next().value);
-    const result = Promise.resolve().then(() => get(path)).catch(() => null);
-    cache.set(path, result);
-    return result;
+  function sessionCache(limit) {
+    const entries = new Map(), pending = new Map();
+    return {
+      clear() { entries.clear(); pending.clear(); },
+      get(key, load, cacheEmpty = true) {
+        if (entries.has(key)) {
+          const hit = entries.get(key);
+          entries.delete(key);
+          entries.set(key, hit);
+          return hit;
+        }
+        if (pending.has(key)) return pending.get(key);
+        const result = Promise.resolve().then(() => load(key)).catch(() => null).then(value => {
+          // An old request may finish after idle cleanup or a newer request.
+          if (pending.get(key) !== result) return value;
+          pending.delete(key);
+          if (value || cacheEmpty) {
+            if (entries.size >= limit) entries.delete(entries.keys().next().value);
+            entries.set(key, result);
+          }
+          return value;
+        });
+        pending.set(key, result);
+        return result;
+      }
+    };
   }
-  const inspectPath = path => cached(metadata, path, 512, async target => {
+  const inspectPath = path => metadata.get(path, async target => {
     const entries = await call('inspect_shortcut_drops', { paths:[target] });
     return entries[0]?.localType || (entries[0]?.kind === 'program' ? 'file' : null);
   });
@@ -30,7 +51,7 @@
     (!item.iconMode || item.iconMode==='shell');
   const iconSourceFields = source => source?.path ? { iconMode:'source',iconPath:source.path,iconIndex:source.index,iconCount:0,image:'' }
     : {iconMode:'default',iconPath:'',iconIndex:0,iconCount:0,image:''};
-  const inspectIconSource = path => cached(discoveredIcons,path,128,async target => {
+  const inspectIconSource = path => discoveredIcons.get(path,async target => {
     const entries=await call('inspect_shortcut_drops',{paths:[target],includeIconSource:true});
     return entries[0]?.iconSource || null;
   });
@@ -82,11 +103,8 @@
     const load = async () => {
       const kind = classify?await inspectPath(target):known;
       if (!node.isConnected) return;
-      const loadIcon=(cache,path,index,automatic)=>cached(cache,JSON.stringify([path,index]),96,async key=>{
-        const source=await queueIcon(path,index,automatic);
-        if(!source)cache.delete(key);
-        return source;
-      });
+      const loadIcon=(cache,path,index,automatic)=>cache.get(JSON.stringify([path,index]),
+        ()=>queueIcon(path,index,automatic),false);
       let source=wantsThumbnail&&kind!=='folder'?await loadIcon(thumbnails,target,0,false):null;
       if(!node.isConnected)return;
       if(!source&&automatic){
@@ -1077,6 +1095,47 @@ dialog.sd-panel-region{box-shadow:none}
   new MutationObserver(scheduleDropZone).observe(menu,{attributes:true,attributeFilter:['hidden']});
   new MutationObserver(scheduleDropZone).observe(dialog,{attributes:true,attributeFilter:['open']});
   window.addEventListener('resize',scheduleDropZone);
+
+  // Only an idle, collapsed dock can lower its memory target. Keep one timer
+  // even during continuous pointer movement and stop it once the dock is idle.
+  const idleDelay = 30_000;
+  let idleTimer = 0, idleDeadline = 0, lowMemory = false;
+  function setMemoryTarget(low) {
+    if (lowMemory === low) return;
+    lowMemory = low;
+    void call('set_webview_memory_target', {low}).catch(error => console.warn(error));
+  }
+  function noteActivity() {
+    setMemoryTarget(false);
+    idleDeadline = performance.now() + idleDelay;
+    if (!idleTimer) idleTimer = setTimeout(checkIdle, idleDelay);
+  }
+  function checkIdle() {
+    idleTimer = 0;
+    const remaining = idleDeadline - performance.now();
+    if (remaining > 0) {
+      idleTimer = setTimeout(checkIdle, remaining);
+      return;
+    }
+    // Closing a panel or the grid restarts the timer via the observer below.
+    if (phase !== 'closed' || dialog.open || !menu.hidden) return;
+    if (nativeBusy || surfaceWanted || drag || press || externalDropActive || launch.pending || settingsCommitPending) {
+      noteActivity();
+      return;
+    }
+    for (const cache of [metadata, discoveredIcons, thumbnails, sourceIcons]) cache.clear();
+    setMemoryTarget(true);
+  }
+  const activityObserver = new MutationObserver(noteActivity);
+  activityObserver.observe(island, {attributes:true, attributeFilter:['data-phase']});
+  activityObserver.observe(menu, {attributes:true, attributeFilter:['hidden']});
+  activityObserver.observe(dialog, {attributes:true, attributeFilter:['open']});
+  for (const type of ['pointerover','pointermove','pointerdown','pointerup','wheel','keydown']) {
+    document.addEventListener(type, noteActivity, {capture:true, passive:true});
+  }
+  window.addEventListener('focus', noteActivity);
+  noteActivity();
+
   const footerNotice = text => {
     if(liveSettingsOpen()){dialog.querySelector('.sd-panel-footnote').textContent=ui.t(text);return;}
     if (dialog.open) return;
@@ -1097,6 +1156,7 @@ dialog.sd-panel-region{box-shadow:none}
       clearDropTarget();
     }, true);
     listenForDrops('stackdock-file-drop',async ({ payload }) => {
+      noteActivity();
       if (payload.type==='leave') {
         externalDropActive=activeDropCount>0;
         clearDropTarget();
