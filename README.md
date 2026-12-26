@@ -29,7 +29,7 @@ Keep your favorite shortcuts directly on the dock, or group them into folders th
 
 ### Dock and Grid Stacks
 
-- **Put the dock where you want it.** Choose any screen edge, align it along that edge, and make it horizontal or vertical.
+- **Put the dock where you want it.** Align the dock along a screen edge or enable free dragging in **Settings → General → Behavior** and move it by the dotted grip. Choose a horizontal or vertical layout.
 - **Organize shortcuts your way.** Add shortcuts directly to the dock, group them in independent Grid Stacks, and create subfolders inside a stack.
 - **Drag and drop.** Drop files from Windows Explorer onto the dock or an open grid. Drag dock items to reorder them and move grid items to specific cells. Add rows and columns, remove empty ones, or drag an item to a grid edge and hold to expand it.
 - **Open different kinds of shortcuts.** Launch programs with optional arguments and a working folder, open files and folders, and launch web links or app links such as `steam://` when Windows has a handler for them.

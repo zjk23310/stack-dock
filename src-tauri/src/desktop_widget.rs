@@ -17,6 +17,29 @@ unsafe extern "system" {
 }
 
 #[tauri::command]
+pub fn set_webview_memory_target(window: tauri::WebviewWindow, low: bool) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        ICoreWebView2_19,
+    };
+    use windows_core::Interface;
+
+    // Keep the visible dock running. Older WebView2 runtimes can skip this hint.
+    window.with_webview(move |webview| {
+        let Ok(core) = (unsafe { webview.controller().CoreWebView2() }) else { return };
+        let Ok(view) = core.cast::<ICoreWebView2_19>() else { return };
+        let target = if low {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+        } else {
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+        };
+        if let Err(error) = unsafe { view.SetMemoryUsageTargetLevel(target) } {
+            eprintln!("Could not change WebView2 memory target: {error}");
+        }
+    }).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn set_dock_always_on_top(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
     use windows::Win32::UI::WindowsAndMessaging::{
         HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
