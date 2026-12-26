@@ -27,6 +27,13 @@
 .icon-effects .ground-shadow{position:absolute;top:var(--shadow-y,0px);left:5%;width:90%;height:var(--shadow-h,8px);background:radial-gradient(ellipse at center,#000 0%,#0008 42%,transparent 73%);opacity:var(--shadow-alpha)}
 .sd-dock-insert{position:fixed;z-index:49;pointer-events:none;border-radius:4px;background:#efbbff;box-shadow:0 0 8px #db8ff4aa}
 #dockView .dragging{opacity:.34}
+.dock-view.movable{cursor:grab;user-select:none}
+.dock-view.movable:active{cursor:grabbing}
+.dock-view.movable.vertical{flex-direction:column}
+.dock-grip{flex:none;align-self:stretch;display:grid;place-items:center;touch-action:none}
+.dock-grip::before{content:"";width:10px;height:15px;margin-left:5px;background:radial-gradient(circle,currentColor 1.2px,transparent 1.5px) 0 0/5px 5px;opacity:.5}
+.vertical>.dock-grip::before{margin:5px 0 0;transform:rotate(90deg)}
+.dock-grip:hover::before,.dock-view.moving .dock-grip::before{opacity:1}
 .drag-ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-50%);opacity:.83}
 .menu{position:fixed;z-index:15;min-width:218px;max-width:calc(100vw - 14px);max-height:calc(100dvh - 14px);overflow:auto;padding:5px;border:1px solid #e5b4ef40;border-radius:11px;background:#211726f7;box-shadow:0 16px 48px #08030ccf}.menu-title{padding:6px 9px;color:#d4acde;font-size:11px;font-weight:650;letter-spacing:.02em;overflow-wrap:anywhere}.menu button{width:100%;border:0;background:none;border-radius:7px;text-align:left;min-height:34px;padding:6px 9px;display:flex;justify-content:space-between;align-items:center;gap:8px}.menu button:not(:disabled):hover,.menu button:focus-visible{background:#ebaeff22}.menu small{font-size:10px;color:#c5abc9}.menu hr{border:0;border-top:1px solid var(--line);margin:4px}.menu .danger{color:#ffb4c8}.menu.position{min-width:min(278px,calc(100vw - 14px))}.posrow{display:grid;grid-template-columns:45px repeat(3,1fr);align-items:center;gap:4px;margin:4px}.posrow span{font-size:11px;color:#d8c6dd}.posrow button{justify-content:center;padding:4px;font-size:11px;border:1px solid #ffffff16}.posrow button[aria-pressed=true]{background:#ebaeff38;border-color:#edb7fc6f}
 dialog{width:min(524px,calc(100% - 20px));max-height:calc(100dvh - 20px);padding:0;border-radius:17px;border:1px solid #d9a5e350;background:var(--panel);box-shadow:0 20px 80px #07020bd5;color:#f2eaf6}dialog.settings-dialog{width:min(664px,calc(100% - 20px));overflow:hidden}
@@ -591,7 +598,7 @@ const U=(tag,cls,key,...values)=>ui.set(E(tag,cls),key,...values);
 const B=(label,cls='',fn)=>{const b=U('button',cls,label);b.type='button';if(fn)b.onclick=fn;return b};
 const cap=s=>s[0].toUpperCase()+s.slice(1), clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
 const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
-const generalDefaults={hoverNames:true,hoverTargets:true,hoverDelay:1500,collapseOnFocusLoss:true,imageThumbnails:true,sliderDefaults:true,alwaysOnTop:false};
+const generalDefaults={hoverNames:true,hoverTargets:true,hoverDelay:1500,collapseOnFocusLoss:true,imageThumbnails:true,sliderDefaults:true,alwaysOnTop:false,freeDrag:false};
 const showHoverName=(style,prefs,enabled)=>enabled&&!style.labels&&prefs?.hoverNames!==false;
 const iconEffectDefaults={highlightEnabled:true,iconRotation:0,hoverOpacity:40,highlightFill:30,highlightSoft:true,hitExpand:false,hitPadding:8,hoverLabels:true,hoverLabelBackground:true,hoverLabelSize:12,customHoverDelay:false,hoverDetailsDelay:1500,hoverMode:0,hoverScale:125,hoverLift:10,hoverAngle:10,hoverDuration:160,hoverCurve:1,groundShadowOffset:0,gapSplit:false,padSplit:false,highlightArea:0,reflectionIntensity:55,reflectionArea:10,groundShadow:false,groundShadowIntensity:65};
 const dockDefaults={...iconEffectDefaults,folderArrow:false,folderArrowX:84,folderArrowY:16,folderArrowRotation:0,gapX:6,gapY:6,padX:8,padY:8,reflections:false,opacity:76,border:true,shadow:true,radius:26,icon:40,gap:6,pad:8,labels:false,color:'#101019',motion:true,borderColor:'#ffffff',borderOpacity:23,borderWidth:1,roundIcons:true};
@@ -615,6 +622,7 @@ try {
  const saved=JSON.parse(localStorage.getItem(storageKey));
  if(saved?.folders?.length&&saved.dock&&['top','bottom','left','right'].includes(saved.edge)){
   state=saved;
+  if(!validDockPosition(state.dockPosition))delete state.dockPosition;
   if(!Array.isArray(state.dockShortcuts))state.dockShortcuts=[];
   if(!Array.isArray(state.dockOrder))state.dockOrder=[];
   const restoredFolders=folderTree(state.folders).map(entry=>entry.folder);
@@ -1029,19 +1037,34 @@ function metrics(f){
  const s=f.style;
  return {cols:f.cols,rows:f.rows,cw:s.icon,ch:s.icon+effectsHeight(s,s.icon),...spacingValues(s)};
 }
+function validDockPosition(p){
+ return p&&[p.x,p.y].every(n=>Number.isFinite(n)&&n>=0&&n<=1);
+}
+function setDockPreset(edge,align){
+ delete state.dockPosition;
+ state.edge=edge;state.align=align;persist();refresh();
+}
 function box(w,h,r){
  const d=dims(), a=state.align==='start'?0:state.align==='end'?1:.5;
  w=Math.max(1,Math.min(w,d.w-2*d.p));h=Math.max(1,Math.min(h,d.h-2*d.p));
+ // The dock, expanded folders and launch indicator share a work-area-relative center.
+ if(state.dockPosition){
+  const x=clamp(state.dockPosition.x*d.w-w/2,0,d.w-w);
+  const y=d.top+clamp(state.dockPosition.y*d.h-h/2,0,d.h-h);
+  return {x,y,w,h,r:Math.min(r,w/2,h/2)};
+ }
  const x=verticalEdge(state.edge)?(state.edge==='left'?d.p:d.w-d.p-w):d.p+a*(d.w-2*d.p-w);
  const y=d.top+(verticalEdge(state.edge)?d.p+a*(d.h-2*d.p-h):(state.edge==='top'?d.p:d.h-d.p-h));
  return {x,y,w,h,r:Math.min(r,w/2,h/2)};
 }
+const dockGripSize=()=>state.general?.freeDrag===true?20:0;
 function dockBox(){
  const s=state.dock,sizes=dockEntries().map(f=>triggerSize(f)),n=sizes.length,p=spacingValues(s);
  const heights=sizes.map(size=>size+effectsHeight(s,size)+(s.labels?17:0));
  const sum=arr=>arr.reduce((a,b)=>a+b,0);
- return box((vertical()?Math.max(...sizes):sum(sizes)+(n-1)*p.gapX)+2*p.padX,
-  (vertical()?sum(heights)+(n-1)*p.gapY:Math.max(...heights))+2*p.padY,s.radius);
+ const grip=dockGripSize();
+ return box((vertical()?Math.max(...sizes):sum(sizes)+(n-1)*p.gapX+grip)+2*p.padX,
+  (vertical()?sum(heights)+(n-1)*p.gapY+grip:Math.max(...heights))+2*p.padY,s.radius);
 }
 function gridBox(f,m=metrics(f)){
  return box(m.cols*m.cw+(m.cols-1)*m.gapX+2*m.padX,m.rows*m.ch+(m.rows-1)*m.gapY+2*m.padY+headingSpace(f.style),f.style.radius);
@@ -1145,7 +1168,17 @@ function renderDock(){
   }
   if(s.labels)b.append(E('span','folder-label',f.name));fs.append(b)
  }
- dockView.replaceChildren(fs);fs.scrollLeft=sx;fs.scrollTop=sy;
+ const movable=dockGripSize()>0;
+ dockView.classList.toggle('movable',movable);
+ dockView.classList.toggle('vertical',movable&&vertical());
+ dockView.replaceChildren(fs);
+ if(movable){
+  const grip=E('div','dock-grip');
+  grip.style.flexBasis=dockGripSize()+'px';
+  ui.attr(grip,'title','Drag to move the dock');
+  dockView.prepend(grip);
+ }
+ fs.scrollLeft=sx;fs.scrollTop=sy;
  styleGlass(dockGlass,s);
 }
 function renderGrid(f,retain=true){
@@ -1330,7 +1363,7 @@ function finishClose(refocus){
  fitNative();
 }
 function openStack(id,keyboard=false){
- if(phase!=='closed'||nativeBusy||dockControlsBlocked()||launch.pending)return;
+ if(phase!=='closed'||nativeBusy||dockControlsBlocked()||launch.pending||press?.dockOrigin)return;
  const f=state.folders.find(x=>x.id===id);if(!f)return;
  closeMenu();lastId=activeId=id;gsView.style.opacity='0';gsGlass.style.opacity='0';renderGrid(f,false);
  const goal=gridBox(f,currentMetrics);
@@ -1600,8 +1633,8 @@ function showPositions(x,y){
   for(const edge of ['top','bottom','left','right']){
    const row=E('div','posrow');row.append(U('span','',cap(edge)));
    for(const a of ['start','center','end']){
-    const name=positionName(edge,a),b=B(name.split(' · ')[1],'',()=>{closeMenu(true);state.edge=edge;state.align=a;persist();refresh()});
-    b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',String(edge===state.edge&&a===state.align));row.append(b);
+    const name=positionName(edge,a),b=B(name.split(' · ')[1],'',()=>{closeMenu(true);setDockPreset(edge,a)});
+    b.setAttribute('aria-label',name);b.setAttribute('aria-pressed',String(!state.dockPosition&&edge===state.edge&&a===state.align));row.append(b);
    }
    menu.append(row);
   }
@@ -1694,6 +1727,7 @@ function context(e){
 document.addEventListener('contextmenu',context);
 document.addEventListener('keydown',e=>{
  if(e.defaultPrevented||dockControlsBlocked())return;
+ if(e.key==='Escape'&&press?.dockOrigin){e.preventDefault();clearPointer();return}
  if(liveSettingsOpen()&&dialog.contains(e.target)){
   if(e.key==='Escape'){
    e.preventDefault();
@@ -1760,7 +1794,38 @@ function scrollDropEdges(node,x,y){
   else if(y<r.top+22&&y>r.top)node.scrollTop-=11;
  }
 }
+// The compact fallback host moves with the dock, so its client coordinates shift.
+function dockPointer(e){
+ return nativeWindow&&!fixedHost?{x:e.screenX,y:e.screenY}:{x:e.clientX,y:e.clientY};
+}
+function draggedDockBox(e){
+ const d=dims(),point=dockPointer(e),{start,box}=press.dockOrigin;
+ return {...box,x:clamp(box.x+point.x-start.x,0,d.w-box.w),
+  y:clamp(box.y+point.y-start.y,d.top,d.top+d.h-box.h)};
+}
+function previewDockMove(e){
+ const move=drag;
+ move.box=draggedDockBox(e);
+ if(move.frame)return;
+ move.frame=requestAnimationFrame(()=>{
+  move.frame=0;
+  applyBox(move.box);
+  if(nativeWindow)moveHost(nativeCover(move.box));
+ });
+}
 function clearPointer(){
+ if(press?.dockOrigin){
+  const id=press.id;
+  press.dockOrigin=null;
+  if(island.hasPointerCapture?.(id))island.releasePointerCapture(id);
+  if(drag?.movingDock){
+   cancelAnimationFrame(drag.frame);
+   dockView.classList.remove('moving');
+   // On cancellation the saved center is still the original one.
+   applyBox(dockBox());fitNative();
+   suppressClick=performance.now()+80;
+  }
+ }
  if(press)clearTimeout(press.timer);press=null;
  if(drag){drag.tile?.classList.remove('dragging');drag.ghost?.remove();drag=null}
  mark(null);markDockInsertion(null);
@@ -1773,13 +1838,20 @@ function insideIsland(x,y){
  return Math.hypot(x-cx,y-cy)<=radius;
 }
 island.addEventListener('pointerdown',e=>{
- if(e.button!==0||!['open','closed'].includes(phase))return;
+ if(e.button!==0||press?.dockOrigin||!['open','closed'].includes(phase))return;
  if(e.target.closest('.gs-settings')||dockControlsBlocked())return;
  const tile=e.target.closest('.tile')||expandedIconAt(e)?.closest('.tile'),f=active();
  const item=tile&&f?.slots.find(x=>x.id===tile.dataset.tile);
  const dockButton=phase==='closed'&&(e.target.closest('.folder-btn')||expandedIconAt(e));
  const dockEntry=dockButton&&dockEntryAt(dockButton);
  press={id:e.pointerId,x:e.clientX,y:e.clientY,target:e.target,tile,item,dockButton,dockEntry,timer:null};
+ // Expanded icon hit areas can still receive clicks, but leave gaps available for moving.
+ if(phase==='closed'&&state.general?.freeDrag===true&&!e.target.closest('.folder-btn')&&
+    !nativeBusy&&!surfaceWanted&&!launch.pending&&!externalDropActive&&!drag){
+  press.dockOrigin={start:dockPointer(e),box:dockBox()};
+  // Capture before the pointer can leave the narrow native window region.
+  try{island.setPointerCapture(e.pointerId)}catch{}
+ }
  if(e.pointerType!=='mouse')press.timer=setTimeout(()=>{
    if(!press)return;const p=press;clearPointer();p.target=document.elementFromPoint(p.x,p.y)||p.target;suppressClick=performance.now()+550;ignoreNativeMenuUntil=performance.now()+750;
    if(phase==='open')gridMenu(p.x,p.y,p.target);
@@ -1788,6 +1860,15 @@ island.addEventListener('pointerdown',e=>{
 });
 document.addEventListener('pointermove',e=>{
  if(!press||e.pointerId!==press.id)return;
+ if(press.dockOrigin){
+  if(phase!=='closed'||dockControlsBlocked()||e.pointerType==='mouse'&&!e.buttons){clearPointer();return}
+  if(!drag){
+   if(Math.hypot(e.clientX-press.x,e.clientY-press.y)<3)return;
+   clearTimeout(press.timer);
+   drag={movingDock:true,frame:0};dockView.classList.add('moving');
+  }
+  e.preventDefault();previewDockMove(e);return;
+ }
  if(!drag&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>7){
    clearTimeout(press.timer);
    if(phase==='open'&&press.item){const s=active().style,ghost=E('div','drag-ghost');ghost.append(shortcutArt(press.item,s.icon,gridIconRadius(s),s));document.body.append(ghost);press.tile.classList.add('dragging');drag={ghost,tile:press.tile,item:press.item}}
@@ -1811,7 +1892,11 @@ document.addEventListener('pointermove',e=>{
 },{passive:false});
 document.addEventListener('pointerup',e=>{
  if(!press||e.pointerId!==press.id)return;
- if(drag?.dockEntry){
+ if(drag?.movingDock){
+  const d=dims(),b=draggedDockBox(e);
+  state.dockPosition={x:(b.x+b.w/2)/d.w,y:(b.y-d.top+b.h/2)/d.h};
+  clearPointer();persist();
+ }else if(drag?.dockEntry){
   const entry=drag.dockEntry,slot=dockDropSlot(e.clientX,e.clientY);
   clearPointer();suppressClick=performance.now()+450;
   if(slot!==null)reorderDock(entry,slot);
@@ -1819,7 +1904,10 @@ document.addEventListener('pointerup',e=>{
  else clearPointer();
 });
 document.addEventListener('pointercancel',()=>{if(drag?.dockEntry)suppressClick=performance.now()+450;clearPointer();});
-island.addEventListener('lostpointercapture',()=>{if(drag?.dockEntry){clearPointer();suppressClick=performance.now()+450;}});
+island.addEventListener('lostpointercapture',e=>{
+ if(press?.dockOrigin&&press.id===e.pointerId&&e.target===island)clearPointer();
+ else if(drag?.dockEntry){clearPointer();suppressClick=performance.now()+450;}
+});
 window.addEventListener('blur',clearPointer);
 function dropEntries(dt){
  if(!dt)return [];
@@ -2377,6 +2465,7 @@ function editSettings(selected=null,initial='dock',creating=false){
  let folder=creating?newFolder:selected||active()||folders()[0];
  let rootFolder=folderPath(folder.id)[0]||folder;
  let tab=initial,collectDock,collectGeneral,applyLanguage,applyStartup,edge,alignment,orientation,activate,syncSelectors,targetWrap,tablist,scroll;
+ let presetChosen=false;
  const cache=new Map(),previews=new Map(),labels={general:'General',dock:'Dock',folder:'Folder',gs:'Grid Stack',about:'About'};
  const groups={general:[['behavior','Behavior'],['launch','Launch indicator'],['themes','Themes'],['backup','Layout Backup']],dock:[['layout','Layout'],['surface','Panel'],['hover','Hover'],['effects','Effects']],
   folder:[['identity','Folder icon']],gs:[['layout','Layout'],['surface','Panel'],['hover','Hover'],['effects','Effects'],['entrance','Entrance']],about:[]};
@@ -2581,6 +2670,10 @@ function editSettings(selected=null,initial='dock',creating=false){
   const behavior=settingsCard(general,'Interaction','behavior');
   const onTop=check(behavior,'Keep StackDock always on top',prefs.alwaysOnTop===true);
   onTop.disabled=!nativeCore?.invoke;
+  const freeDrag=check(behavior,'Allow free dragging of the dock',prefs.freeDrag===true);
+  const dragHint=U('p','note','Drag the grip or empty space to move the dock. Turn this off to lock its position.');
+  dragHint.style.gridColumn='1 / -1';
+  behavior.append(dragHint);
   const collapse=check(behavior,'Close the grid when I switch apps',prefs.collapseOnFocusLoss);
   const anim=check(behavior,'Animate opening and closing',state.dock.motion);
   const speed=field(behavior,'Window animation speed','range',state.dock.motionSpeed??100,{min:25,max:250,datasetUnit:'%',defaultValue:dockDefaults.motionSpeed??100});
@@ -2611,13 +2704,16 @@ function editSettings(selected=null,initial='dock',creating=false){
     else backup.append(U('p','note','Layout backups are available in the Windows desktop app.'));
     addResetSection(general);
    }
-  collectGeneral=()=>({general:{hoverNames:names.checked,hoverTargets:targets.checked,hoverDelay:+delay.value,collapseOnFocusLoss:collapse.checked,imageThumbnails:thumbs.checked,sliderDefaults:sliderLabels.checked,alwaysOnTop:onTop.checked},
+  collectGeneral=()=>({general:{hoverNames:names.checked,hoverTargets:targets.checked,hoverDelay:+delay.value,collapseOnFocusLoss:collapse.checked,imageThumbnails:thumbs.checked,sliderDefaults:sliderLabels.checked,alwaysOnTop:onTop.checked,freeDrag:freeDrag.checked},
    dock:{motion:anim.checked,motionSpeed:+speed.value,...configureLaunch()}});
   previews.set('general',previewBox());previews.set('dock',previewBox());
   const position=settingsCard(dock,'Screen position','layout');
   edge=segmented(position,'Screen edge',[['top','Top'],['bottom','Bottom'],['left','Left'],['right','Right']],state.edge);
   const choices=()=>verticalEdge(edge.value)?[['start','Top'],['center','Middle'],['end','Bottom']]:[['start','Left'],['center','Center'],['end','Right']];
   alignment=segmented(position,'Alignment',choices(),state.align);
+  for(const control of [edge,alignment]){
+   control.addEventListener('click',event=>{if(event.target.closest('button'))presetChosen=true});
+  }
   orientation=segmented(position,'Orientation',[['auto','Follow edge'],['horizontal','Horizontal'],['vertical','Vertical']],state.orientation||'auto');
   edge.addEventListener('change',()=>{alignment.setChoices(choices());draw()});
   collectDock=appearance(dock,{...dockDefaults,...state.dock},false);
@@ -2803,6 +2899,8 @@ function editSettings(selected=null,initial='dock',creating=false){
     c.cols.value=f.cols;c.rows.value=f.rows;
    }
    state.dock=dock;state.general={...state.general,...personal.general};
+   if(presetChosen||state.edge!==nextEdge||state.align!==nextAlign)delete state.dockPosition;
+   presetChosen=false;
    state.edge=nextEdge;state.align=nextAlign;state.orientation=nextOrientation;
    if(creating){saveDockOrder([...dockEntries(),newFolder]);advanceFolderColor();}
    persist();applyLanguage();return ()=>{if(phase==='open')renderDock();refresh();syncSelectors();};

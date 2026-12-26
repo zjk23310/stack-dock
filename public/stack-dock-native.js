@@ -762,7 +762,8 @@ dialog.sd-panel-region{box-shadow:none}
       }
     }
     return { edge:s.edge, align:s.align, orientation:['horizontal','vertical'].includes(s.orientation)?s.orientation:'auto', general, uiTheme:normalizeUiTheme(s.uiTheme), dock:appearanceCopy(s.dock, dockDefaults), folders,
-      dockShortcuts:restoredShortcuts,dockOrder };
+      dockShortcuts:restoredShortcuts,dockOrder,
+      ...(validDockPosition(s.dockPosition)?{dockPosition:{x:s.dockPosition.x,y:s.dockPosition.y}}:{}) };
   }
 
   const notice = message => {

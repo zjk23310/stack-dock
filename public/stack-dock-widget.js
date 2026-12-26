@@ -392,7 +392,7 @@
   const hitIcon=el=>el?.closest?.('.folder-btn,.tile');
   expandedIconAt=event=>{
     const {clientX:x,clientY:y,target}=event;
-    if(target?.closest?.('button')||!insideIsland(x,y))return null;
+    if(target?.closest?.('button,.dock-grip')||!insideIsland(x,y))return null;
     const view=phase==='closed'?dockView:phase==='open'?gsView:null;
     const appearance=phase==='closed'?state.dock:active()?.style;
     if(!view||!appearance?.hitExpand||!view.contains(target))return null;
@@ -562,16 +562,17 @@
     if (phase !== 'closed') return basePositions(x,y);
     showMenu(x,y,()=>{
       mt(ui.t('Screen position'));
-      const position = (edge,align) => {state.edge=edge;state.align=align;persist();refresh();};
       for (const edge of ['left','right','top','bottom']) {
-        const b=mi(cap(edge)+' Screen Edge',()=>position(edge,state.align),{hint:state.edge===edge?'✓':''});
-        b.setAttribute('aria-pressed',String(state.edge===edge));
+        const selected=!state.dockPosition&&state.edge===edge;
+        const b=mi(cap(edge)+' Screen Edge',()=>setDockPreset(edge,state.align),{hint:selected?'✓':''});
+        b.setAttribute('aria-pressed',String(selected));
       }
       sep();
       const names = verticalEdge(state.edge)?['Top','Middle','Bottom']:['Left','Center','Right'];
       ['start','center','end'].forEach((a,i)=>{
-        const b=mi('Align '+names[i],()=>position(state.edge,a),{hint:state.align===a?'✓':''});
-        b.setAttribute('aria-pressed',String(state.align===a));
+        const selected=!state.dockPosition&&state.align===a;
+        const b=mi('Align '+names[i],()=>setDockPreset(state.edge,a),{hint:selected?'✓':''});
+        b.setAttribute('aria-pressed',String(selected));
       });
     });
   };

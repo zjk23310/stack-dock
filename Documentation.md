@@ -86,7 +86,7 @@ StackDock can read the icon declared by a dropped Windows shortcut if that icon 
 
 - **Add a StackDock folder** with **New folder…** in the dock’s right-click menu. Give it a name, choose an icon, and set its grid dimensions.
 - **Reorder items** by dragging them along the dock to the insertion marker. You can also right-click an item and use **Move folder earlier/later** or **Move shortcut earlier/later**.
-- **Move the dock** with **Position** in the dock menu, or use **Dock settings → Layout → Screen position**. Choose Top, Bottom, Left, or Right. Alignment is along that edge, and orientation can follow the edge or be forced horizontal or vertical.
+- **Move the dock** by enabling **Allow free dragging of the dock** in **General → Behavior → Interaction**. To return to a screen edge, right-click the dock and choose **Screen Position**, or use **Dock → Layout → Screen position**. The dock can follow the edge or stay horizontal or vertical.
 - **Rename or remove a folder** from its context menu. Removing a StackDock folder also removes the shortcuts and subfolders inside it from the layout. It does not delete their real files.
 
 ### Grid Stacks and subfolders
@@ -121,6 +121,8 @@ Drag the title bar to move **Settings** or **Shortcut Properties**, or use the r
 Click the StackDock icon in the Windows notification area to open **Settings → General → Behavior**. If the icon is hidden, expand the tray next to the clock. Right-click the icon for **Settings** or **Exit**.
 
 Under **Interaction**, enable **Keep StackDock always on top** and choose **Apply** or **Done** to keep the dock above ordinary app windows. This option is off by default. StackDock remembers your choice across restarts and includes it in layout backups.
+
+**Allow free dragging of the dock** is off by default. Enable it and choose **Apply** or **Done**, then drag the dotted grip or an empty part of the collapsed dock. Release to save the position or press **Esc** while dragging to cancel. Dragging an icon still reorders it. Turn off free dragging to lock the dock in place. StackDock remembers the position across restarts and includes it in layout backups.
 
 ### Panel and icon effects
 
